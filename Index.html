@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Checklist ปิดประตู</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, sans-serif; background: #f5f5f5; color: #1a1a1a; }
+
+  .top-bar {
+    position: sticky; top: 0; z-index: 10;
+    background: #fff; padding: 14px 16px 0;
+    border-bottom: 1px solid #e0e0e0;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  .top-bar h1 { font-size: 18px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .top-bar h1 .month-label { font-size: 13px; color: #888; font-weight: 400; margin-left: auto; }
+
+  .day-scroll { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none; }
+  .day-scroll::-webkit-scrollbar { display: none; }
+  .day-btn {
+    flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%;
+    border: 1.5px solid #ddd; background: #fff;
+    font-size: 13px; font-weight: 500; color: #666;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .15s;
+  }
+  .day-btn.active { background: #1D9E75; border-color: #1D9E75; color: #fff; font-weight: 700; }
+  .day-btn.submitted { border-color: #1D9E75; color: #1D9E75; position: relative; }
+  .day-btn.submitted::after {
+    content: ''; position: absolute; bottom: 2px; right: 2px;
+    width: 8px; height: 8px; border-radius: 50%; background: #1D9E75;
+  }
+
+  .progress-wrap {
+    background: #fff; padding: 10px 16px 8px;
+    display: flex; align-items: center; gap: 10px;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  .progress-bg { flex: 1; height: 7px; background: #e8e8e8; border-radius: 4px; overflow: hidden; }
+  .progress-fill { height: 100%; background: #1D9E75; border-radius: 4px; transition: width .3s; }
+  .progress-text { font-size: 13px; color: #888; min-width: 44px; text-align: right; }
+
+  .section-label {
+    font-size: 11px; font-weight: 700; color: #888;
+    text-transform: uppercase; letter-spacing: .07em;
+    padding: 14px 16px 4px; background: #f5f5f5;
+  }
+  .item-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 13px 16px; background: #fff;
+    border-bottom: 1px solid #f0f0f0; cursor: pointer;
+    -webkit-tap-highlight-color: rgba(29,158,117,0.08); transition: background .1s;
+  }
+  .item-row:active { background: #f0faf6; }
+  .check-circle {
+    width: 28px; height: 28px; flex: 0 0 28px;
+    border-radius: 8px; border: 2px solid #ccc;
+    background: #fff; display: flex; align-items: center; justify-content: center; transition: all .15s;
+  }
+  .check-circle.checked { background: #1D9E75; border-color: #1D9E75; }
+  .checkmark { display: none; width: 14px; height: 10px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: rotate(-45deg) translateY(-2px); }
+  .check-circle.checked .checkmark { display: block; }
+  .item-text { font-size: 15px; line-height: 1.45; flex: 1; transition: color .15s; }
+  .item-text.checked { color: #aaa; text-decoration: line-through; }
+
+  .submit-area { padding: 20px 16px 32px; }
+  .submit-btn {
+    width: 100%; padding: 15px;
+    background: #1D9E75; color: #fff;
+    border: none; border-radius: 12px;
+    font-size: 16px; font-weight: 600;
+    cursor: pointer; transition: background .15s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .submit-btn:active { background: #0F6E56; }
+  .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
+  .submit-btn.already { background: #888; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #1a1a1a; color: #fff; padding: 12px 20px;
+    border-radius: 10px; font-size: 14px; font-weight: 500;
+    opacity: 0; transition: opacity .3s; pointer-events: none;
+    white-space: nowrap; z-index: 999;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { background: #c0392b; }
+</style>
+</head>
+<body>
+
+<!-- ======================================================
+  ⚙️  ตั้งค่า: ใส่ URL จาก Google Apps Script ตรงนี้
+======================================================= -->
+<script>
+  const SCRIPT_URL = 'PASTE_YOUR_SCRIPT_URL_HERE';
+</script>
+
+<div class="top-bar">
+  <h1>✅ Checklist ปิดประตู <span class="month-label" id="month-label"></span></h1>
+  <div class="day-scroll" id="day-strip"></div>
+</div>
+
+<div class="progress-wrap">
+  <div class="progress-bg"><div class="progress-fill" id="prog-fill" style="width:0%"></div></div>
+  <span class="progress-text" id="prog-text">0 / 0</span>
+</div>
+
+<div id="checklist-body"></div>
+
+<div class="submit-area">
+  <button class="submit-btn" id="submit-btn" onclick="submitToSheet()">
+    📤 บันทึกลง Google Sheets
+  </button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ITEMS = [
+  {section:"คลังออนไลน์", items:["คลังออนไลน์ 2 คลิป"]},
+  {section:"สาขา 1 อาคาร 1", items:[
+    "ออฟฟิตร้านส่ง 1 คลิป (ประตู / หน้าต่าง)",
+    "ร้านส่ง 1 คลิป (ประตู 2 บาน)",
+    "ออฟฟิต 1 คลิป (ประตู 4 บาน)",
+    "ออฟฟิตสโตย์ 1 คลิป (ประตู)",
+    "สโตย์ 1 คลิป (ประตู 1 บาน)",
+    "1 ภาพ (แอร์ / ตู้บาร์ฟ / ตู้ไอศกรีม)",
+    "ปิดประตูอาคาร 1 รอบเก็บเงิน (ประตูออฟฟิต / ประตูโกดัง)"
+  ]},
+  {section:"สาขา 1 อาคาร 2", items:[
+    "หน้าร้าน 2 คลิป (แอร์ / ประตูร้าน)",
+    "ออฟฟิต 1 คลิป (ประตู 3 บาน)",
+    "ห้องไลฟ์สด 1 คลิป",
+    "1 ภาพ (น้ำพุ)"
+  ]},
+  {section:"สาขา 2", items:[
+    "1 คลิป (ประตูร้าน)",
+    "1 ภาพ (ไฟ บาร์ฟ แอร์)"
+  ]},
+  {section:"สาขา 3", items:[
+    "1 คลิป (ประตูร้าน)",
+    "3 ภาพ (ไฟทุกชั้น / ตู้บาร์ฟ / แอร์ / น้ำพุ)"
+  ]},
+  {section:"สาขา 4", items:[
+    "4 คลิป (น้ำพุ / ตู้บาร์ฟ / สโตย์ / ประตูร้าน)",
+    "1 ภาพ (แอร์)"
+  ]}
+];
+
+const ALL_LABELS = ITEMS.flatMap(s => s.items);
+const TOTAL = ALL_LABELS.length;
+const now = new Date();
+const month = now.getMonth();
+const year = now.getFullYear();
+const daysInMonth = new Date(year, month+1, 0).getDate();
+let activeDay = now.getDate();
+
+const THAI_MONTHS = ["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
+
+function storageKey(day) { return `cpd_${year}_${month+1}_${day}`; }
+function submitKey(day) { return `cpd_submitted_${year}_${month+1}_${day}`; }
+function loadState(day) {
+  try { const v = localStorage.getItem(storageKey(day)); return v ? JSON.parse(v) : Array(TOTAL).fill(false); }
+  catch { return Array(TOTAL).fill(false); }
+}
+function saveState(day, st) {
+  try { localStorage.setItem(storageKey(day), JSON.stringify(st)); } catch {}
+}
+function isSubmitted(day) {
+  try { return !!localStorage.getItem(submitKey(day)); } catch { return false; }
+}
+function markSubmitted(day) {
+  try { localStorage.setItem(submitKey(day), '1'); } catch {}
+}
+
+let state = loadState(activeDay);
+
+document.getElementById('month-label').textContent = `${THAI_MONTHS[month]} ${year + 543}`;
+
+// Day strip
+const strip = document.getElementById('day-strip');
+for (let d = 1; d <= daysInMonth; d++) {
+  const btn = document.createElement('button');
+  btn.className = 'day-btn' + (d === activeDay ? ' active' : '');
+  if (d !== activeDay && isSubmitted(d)) btn.classList.add('submitted');
+  btn.textContent = d;
+  btn.dataset.day = d;
+  btn.onclick = () => selectDay(d);
+  strip.appendChild(btn);
+}
+
+function selectDay(d) {
+  strip.querySelectorAll('.day-btn').forEach(b => {
+    const bd = parseInt(b.dataset.day);
+    b.classList.remove('active');
+    if (bd !== d && isSubmitted(bd)) b.classList.add('submitted');
+    else if (bd !== d) b.classList.remove('submitted');
+  });
+  activeDay = d;
+  state = loadState(d);
+  const btn = strip.querySelector(`.day-btn[data-day="${d}"]`);
+  if (btn) { btn.classList.add('active'); btn.classList.remove('submitted'); btn.scrollIntoView({inline:'center', behavior:'smooth'}); }
+  renderBody();
+  updateSubmitBtn();
+}
+
+function renderBody() {
+  const body = document.getElementById('checklist-body');
+  body.innerHTML = '';
+  let idx = 0;
+  ITEMS.forEach(sec => {
+    const lbl = document.createElement('div');
+    lbl.className = 'section-label';
+    lbl.textContent = sec.section;
+    body.appendChild(lbl);
+    sec.items.forEach(item => {
+      const i = idx++;
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.setAttribute('role', 'checkbox');
+      row.setAttribute('aria-checked', state[i] ? 'true' : 'false');
+      row.setAttribute('tabindex', '0');
+      const circle = document.createElement('div');
+      circle.className = 'check-circle' + (state[i] ? ' checked' : '');
+      const mark = document.createElement('div');
+      mark.className = 'checkmark';
+      circle.appendChild(mark);
+      const txt = document.createElement('span');
+      txt.className = 'item-text' + (state[i] ? ' checked' : '');
+      txt.textContent = item;
+      row.appendChild(circle);
+      row.appendChild(txt);
+      const toggle = () => {
+        state[i] = !state[i];
+        saveState(activeDay, state);
+        circle.classList.toggle('checked', state[i]);
+        txt.classList.toggle('checked', state[i]);
+        row.setAttribute('aria-checked', state[i] ? 'true' : 'false');
+        updateProgress();
+      };
+      row.onclick = toggle;
+      row.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } };
+      body.appendChild(row);
+    });
+  });
+  updateProgress();
+}
+
+function updateProgress() {
+  const done = state.filter(Boolean).length;
+  const pct = Math.round(done / TOTAL * 100);
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('prog-text').textContent = `${done} / ${TOTAL}`;
+  updateSubmitBtn();
+}
+
+function updateSubmitBtn() {
+  const btn = document.getElementById('submit-btn');
+  if (isSubmitted(activeDay)) {
+    btn.textContent = '✅ บันทึกแล้ว';
+    btn.disabled = true;
+    btn.classList.add('already');
+  } else {
+    btn.innerHTML = '📤 บันทึกลง Google Sheets';
+    btn.disabled = false;
+    btn.classList.remove('already');
+  }
+}
+
+function showToast(msg, isError) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' error' : '');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function padTwo(n) { return n.toString().padStart(2, '0'); }
+
+async function submitToSheet() {
+  if (!SCRIPT_URL || SCRIPT_URL === 'PASTE_YOUR_SCRIPT_URL_HERE') {
+    showToast('⚠️ ยังไม่ได้ใส่ Script URL', true);
+    return;
+  }
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  btn.innerHTML = '⏳ กำลังบันทึก...';
+
+  const d = new Date(year, month, activeDay);
+  const dateStr = `${activeDay}/${month+1}/${year+543}`;
+  const t = new Date();
+  const timeStr = `${padTwo(t.getHours())}:${padTwo(t.getMinutes())}`;
+
+  const payload = {
+    date: dateStr,
+    submitTime: timeStr,
+    items: ALL_LABELS.map((label, i) => ({ label, checked: !!state[i] }))
+  };
+
+  try {
+    await fetch(SCRIPT_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    markSubmitted(activeDay);
+    const dayBtn = strip.querySelector(`.day-btn[data-day="${activeDay}"]`);
+    if (dayBtn) dayBtn.classList.add('submitted');
+    updateSubmitBtn();
+    showToast('✅ บันทึกลง Google Sheets แล้ว!');
+  } catch (err) {
+    showToast('❌ บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง', true);
+    btn.disabled = false;
+    btn.innerHTML = '📤 บันทึกลง Google Sheets';
+  }
+}
+
+renderBody();
+updateSubmitBtn();
+const todayBtn = strip.querySelector('.day-btn.active');
+if (todayBtn) setTimeout(() => todayBtn.scrollIntoView({inline:'center', behavior:'auto'}), 50);
+</script>
+</body>
+</html>
